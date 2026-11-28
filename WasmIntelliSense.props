@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    WASM Platform IntelliSense Configuration
+    
+    This file helps Visual Studio's IntelliSense properly handle the custom MSFS WASM platform.
+    It defines the necessary preprocessor symbols and include paths for WASM code analysis.
+  -->
+  
+  <PropertyGroup Label="WASM IntelliSense Configuration">
+    <!-- WASM-specific preprocessor definitions for IntelliSense -->
+    <WasmPreprocessorDefs>
+      __wasi__;
+      _STRING_H_CPLUSPLUS_98_CONFORMANCE_;
+      _WCHAR_H_CPLUSPLUS_98_CONFORMANCE_;
+      _LIBCPP_HAS_NO_THREADS;
+      _WINDLL;
+      __INTELLISENSE__;
+    </WasmPreprocessorDefs>
+    
+    <!-- Add WASM preprocessor defs to compilation settings -->
+    <PreprocessorDefinitions Condition="'$(PreprocessorDefinitions)' != ''">
+      $(WasmPreprocessorDefs);$(PreprocessorDefinitions)
+    </PreprocessorDefinitions>
+    <PreprocessorDefinitions Condition="'$(PreprocessorDefinitions)' == ''">
+      $(WasmPreprocessorDefs)
+    </PreprocessorDefinitions>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(Platform)'=='MSFS'">
+    <ClCompile>
+      <!-- 
+        MSFS SDK include paths for IntelliSense
+        These ensure the IntelliSense engine can find MSFS headers
+      -->
+      <AdditionalIncludeDirectories>
+        $(MSFS_IncludePath);
+        $(MSFS_IncludePath)\MSFS;
+        $(MSFS_IncludePath)\MSFS\Legacy;
+        %(AdditionalIncludeDirectories)
+      </AdditionalIncludeDirectories>
+      
+      <!-- Ensure preprocessing information is available to IntelliSense -->
+      <UndefinePreprocessorDefinitions>_DEBUG;_WINDOWS;_USRDLL;%(UndefinePreprocessorDefinitions)</UndefinePreprocessorDefinitions>
+      
+      <!-- C++ standard for IntelliSense parsing -->
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      
+      <!-- Disable warnings that may interfere with IntelliSense parsing -->
+      <DisableSpecificWarnings>4530;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      
+      <!-- Enable IntelliSense to track includes -->
+      <ShowIncludes>true</ShowIncludes>
+      
+      <!-- Force conformance mode for consistent IntelliSense behavior -->
+      <ConformanceMode>false</ConformanceMode>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!--
+    IntelliSense Database Settings
+    
+    Tells Visual Studio how to handle the custom MSFS platform for IntelliSense
+  -->
+  <PropertyGroup Label="IntelliSense Database">
+    <!-- Force IntelliSense database rescan on next project load -->
+    <IntelliSenseDiagnosticsEnabled>true</IntelliSenseDiagnosticsEnabled>
+    
+    <!-- Use the Default IntelliSense engine (most compatible) -->
+    <IntelliSenseEngine>Default</IntelliSenseEngine>
+    
+    <!-- Add MSFS includes to the browse database -->
+    <BrowsePath>
+      $(MSFS_IncludePath);
+      $(MSFS_IncludePath)\MSFS;
+      $(MSFS_IncludePath)\MSFS\Legacy;
+      $(BrowsePath)
+    </BrowsePath>
+  </PropertyGroup>
+</Project>

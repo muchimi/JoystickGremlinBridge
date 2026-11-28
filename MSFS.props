@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="MSFS SDK Configuration">
+    <!-- Attempt to locate MSFS SDK from common installation paths -->
+    <!-- Priority: MSFS_SDK environment variable > C:\MSFS SDK > Program Files -->
+    <MSFS_SDK_Root Condition="'$(MSFS_SDK_Root)' == '' and '$(MSFS_SDK)' != ''">$(MSFS_SDK)</MSFS_SDK_Root>
+    <MSFS_SDK_Root Condition="'$(MSFS_SDK_Root)' == ''">C:\MSFS SDK</MSFS_SDK_Root>
+    
+    <!-- SimConnect SDK paths -->
+    <SimConnect_SDK_Path>$(MSFS_SDK_Root)\SimConnect SDK</SimConnect_SDK_Path>
+    
+    <!-- MSFS Include paths for WASM modules -->
+    <!-- The MSFS_IncludePath variable is used by the WASM platform toolset -->
+    <MSFS_IncludePath>$(MSFS_SDK_Root)\MSFS SDK\include</MSFS_IncludePath>
+    
+    <!-- Alternative locations for MSFS include files -->
+    <MSFS_IncludeDir1>$(MSFS_SDK_Root)\include</MSFS_IncludeDir1>
+    <MSFS_IncludeDir2>$(MSFS_SDK_Root)\MSFS SDK\include</MSFS_IncludeDir2>
+    
+    <!-- Add SimConnect library paths -->
+    <SimConnect_LibPath>$(SimConnect_SDK_Path)\lib</SimConnect_LibPath>
+    
+    <!-- IntelliSense-specific paths for WASM modules -->
+    <MSFS_IntelliSenseBrowsePath>
+      $(MSFS_IncludePath);
+      $(MSFS_IncludePath)\MSFS;
+      $(MSFS_IncludePath)\MSFS\Legacy;
+      $(MSFS_IncludePath)\MSFS\Gauges;
+      $(BrowsePath)
+    </MSFS_IntelliSenseBrowsePath>
+  </PropertyGroup>
+</Project>

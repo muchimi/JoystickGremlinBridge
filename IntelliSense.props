@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="IntelliSense Configuration">
+    <!-- 
+      IntelliSense configuration for WASM modules
+      Ensures Visual Studio IntelliSense properly indexes MSFS SDK headers
+    -->
+    
+    <!-- Enable IntelliSense database generation -->
+    <IntelliSenseDiagnosticsEnabled>true</IntelliSenseDiagnosticsEnabled>
+    
+    <!-- Set IntelliSense engine to rescan includes -->
+    <IntelliSenseEngine>Default</IntelliSenseEngine>
+    
+    <!-- Force IntelliSense to use correct include paths -->
+    <BrowsePath>$(MSFS_IncludePath);$(BrowsePath)</BrowsePath>
+    
+    <!-- Additional paths for IntelliSense -->
+    <NativeMinimalRebuild>true</NativeMinimalRebuild>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- 
+        Add explicit include directories for IntelliSense parsing.
+        These paths are used by the IntelliSense engine to find headers.
+      -->
+      <AdditionalIncludeDirectories>
+        $(MSFS_IncludePath);
+        %(AdditionalIncludeDirectories)
+      </AdditionalIncludeDirectories>
+      
+      <!-- 
+        Force preprocessor to include MSFS SDK preprocessor symbols.
+        This helps IntelliSense understand SDK macros and constants.
+      -->
+      <PreprocessorDefinitions>
+        __wasi__;
+        _STRING_H_CPLUSPLUS_98_CONFORMANCE_;
+        _WCHAR_H_CPLUSPLUS_98_CONFORMANCE_;
+        _LIBCPP_HAS_NO_THREADS;
+        _WINDLL;
+        INTELLISENSE_ENABLED;
+        %(PreprocessorDefinitions)
+      </PreprocessorDefinitions>
+      
+      <!-- Enable detailed include analysis for IntelliSense -->
+      <ShowIncludes>true</ShowIncludes>
+      
+      <!-- Language standard for IntelliSense parsing -->
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

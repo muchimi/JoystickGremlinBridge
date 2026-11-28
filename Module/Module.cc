@@ -102,7 +102,7 @@ void CALLBACK HandleSimconnectMessage(SIMCONNECT_RECV* pData, DWORD cbData, void
 
 extern "C" MSFS_CALLBACK void module_init() {
   // This will (hopefully) be visibile in the Microsoft Flight Simulator console.
-  std::cout << "[GremlinExBridge] Module version " << kModuleVersion << " initializing." << std::endl;
+  std::cout << "[GremlinExBridge] " << kModuleVersion << " initializing." << std::endl;
 
   // TODO: implement simconnect error handling.
   SimConnect_Open(&simconnect, kSimconnectClientName, 0, 0, 0, 0);

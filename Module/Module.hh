@@ -6,9 +6,7 @@
 #else
 #define MODULE_EXPORT
 #define MODULE_WASM_MODNAME(mod)
-#define __attribute__(x)
-#define __restrict__
 #endif
 
-const char* kModuleVersion = "1.0.1";
+const char kModuleVersion[] = "GremlinExModuleVersion=1.0.2";
 const char* kSimconnectClientName = "GremlinEx";
