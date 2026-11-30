@@ -1,15 +1,12 @@
 #include "Protocol.hh"
 
-#include <cstdlib>
+#include <atomic>
 #include <cstring>
-#include <ctime>
+#include <random>
 
-gremlinex::Packet::Packet(char data[]) {
-  // TODO: better random id generation.
-  srand(time(0));
-  // HACK: static offset avoids collisions.
-  this->id = rand() + (++this->offset);
-
-  // Copy the passed data to the packet data
-  std::memcpy(this->data, data, sizeof(this->data));
+gremlinex::Packet::Packet(std::int32_t opcode, std::string_view text) : code(opcode) {
+  static std::atomic<std::uint32_t> sequence{std::random_device{}()};
+  id = static_cast<std::int32_t>(sequence.fetch_add(1, std::memory_order_relaxed) & 0x7fffffff);
+  const auto bytes = text.copy(data, sizeof(data) - 1);
+  data[bytes] = '\0';
 }

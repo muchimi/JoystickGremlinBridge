@@ -29,6 +29,18 @@ for the GremlinEx portable package and installer.
 
 To run the same build from PowerShell, use `./Build-Wasm.ps1 -Configuration Release`.
 
+## Build and deploy from Command Prompt
+
+Run these commands from the bridge checkout.
+
+```cmd
+Build-Wasm.cmd
+Deploy-Wasm.cmd
+```
+
+The build defaults to Release. Pass `Debug` to build a Debug binary. The deploy command uses the Release
+binary and the package template from the sibling GEX checkout. With MSFS closed, it updates the detected MSFS 2020 and 2024 Community folders and regenerates the manifest and layout for the new module.
+
 ## Build the installer
 
 After a Release build, run `installer\build.cmd` from the bridge repository root

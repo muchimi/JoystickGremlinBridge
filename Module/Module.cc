@@ -7,6 +7,8 @@
 #include <SimConnect.h>
 
 // Standard Template Library includes.
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -15,89 +17,113 @@
 #include "../Protocol/Protocol.hh"
 
 HANDLE simconnect = 0;
-std::vector<std::string> lVarList; // list of variables
+namespace {
 
+void SendResponse(gremlinex::Packet& response) {
+  SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0,
+                           sizeof(response), &response);
+}
+
+void SendVariableBatches(gremlinex::Packet& response, const std::vector<std::string>& variables) {
+  const auto capacity = sizeof(response.data) - gremlinex::kLVarBatchHeaderSize;
+  std::uint16_t sequence = 0;
+  std::uint16_t length = 0;
+  const auto flush = [&]() {
+    response.data[0] = static_cast<char>(sequence & 0xff);
+    response.data[1] = static_cast<char>(sequence >> 8);
+    response.data[2] = static_cast<char>(length & 0xff);
+    response.data[3] = static_cast<char>(length >> 8);
+    SendResponse(response);
+    ++sequence;
+    length = 0;
+    std::memset(response.data, 0, sizeof(response.data));
+  };
+  for (const auto& name : variables) {
+    const auto size = (std::min)(name.size(), sizeof(response.data) - 1);
+    for (std::size_t offset = 0; offset <= size;) {
+      const auto copy = (std::min)(capacity - length, size + 1 - offset);
+      auto* destination = response.data + gremlinex::kLVarBatchHeaderSize + length;
+      const auto textBytes = (std::min)(copy, size - offset);
+      std::memcpy(destination, name.data() + offset, textBytes);
+      if (textBytes < copy) destination[textBytes] = '\0';
+      length += static_cast<std::uint16_t>(copy);
+      offset += copy;
+      if (length == capacity) flush();
+    }
+  }
+  if (length) flush();
+  flush();  // End marker, including for an empty list.
+}
+
+}  // namespace
 
 void CALLBACK HandleSimconnectMessage(SIMCONNECT_RECV* pData, DWORD cbData, void* pContext) {
   if (pData->dwID != SIMCONNECT_RECV_ID_CLIENT_DATA) return;
 
-  auto received_data = static_cast<SIMCONNECT_RECV_CLIENT_DATA*>(pData);
-  gremlinex::Packet* packet = (gremlinex::Packet*)&received_data->dwData;
+  constexpr auto headerSize = sizeof(SIMCONNECT_RECV_CLIENT_DATA) - sizeof(DWORD);
+  if (cbData < headerSize + sizeof(gremlinex::Packet)) return;
 
-  // We'll prepare our response packet with the same id.
-  auto response = new gremlinex::Packet();
-  response->id = packet->id;
-  response->code = packet->code;
+  const auto* received = static_cast<const SIMCONNECT_RECV_CLIENT_DATA*>(pData);
+  if (received->dwRequestID != gremlinex::kUplinkRequest || received->dwDefineID != gremlinex::kPacketDefinition) return;
 
-  // Split packet data to opcode and payload.
-  char opcode = packet->code;
-  std::string payload = (char*)(packet->data);
+  gremlinex::Packet packet;
+  std::memcpy(&packet, &received->dwData, sizeof(packet));
+  gremlinex::Packet response;
+  response.id = packet.id;
+  response.code = packet.code;
 
-  switch (opcode) {
-    case gremlinex::kExecuteCalculatorCode: {
-      execute_calculator_code(payload.c_str(), 0, 0, 0);
+  switch (packet.code) {
+    case gremlinex::kExecuteCalculatorCode:
+      if (!std::memchr(packet.data, '\0', sizeof(packet.data))) return;
+      execute_calculator_code(packet.data, 0, 0, 0);
       break;
-    }
 
     case gremlinex::kGetNamedVariable: {
-      int named_variable = check_named_variable(payload.c_str());
-      // Do not send a reply packet if the variable was not found.
-      if (named_variable == -1) return;
+      if (!std::memchr(packet.data, '\0', sizeof(packet.data))) return;
+      const int namedVariable = check_named_variable(packet.data);
+      if (namedVariable == -1) return;
+      const double value = get_named_variable_value(namedVariable);
+      std::memcpy(response.data, &value, sizeof(value));
+      break;
+    }
 
-      double variable_value = get_named_variable_value(named_variable);
-      // Copy the result float into the response packet's data member variable.
-      std::memcpy(response->data, &variable_value, sizeof(double));
+    case gremlinex::kPing:
+      std::strcpy(response.data, "#pong#");
+      std::strcpy(response.data + sizeof("#pong#"), gremlinex::kLVarBatchCapability);
+      std::strcpy(response.data + sizeof("#pong#") + sizeof(gremlinex::kLVarBatchCapability), kModuleVersion);
       break;
 
-    }
-
-    case gremlinex::kPing: {
-      
-        std::strcpy(response->data, "#pong#");
-        SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0,
-                               sizeof(gremlinex::Packet), response);
-        break;
-      
-    }
-
-    case gremlinex::kGetVariableList: {
-      lVarList.clear();
-
-      for (int i = 0; i != 1000; i++) {
-        const char* lVarName = get_name_of_named_variable(i); if (lVarName == NULLPTR) break;
-        lVarList.push_back(std::string(lVarName));
+    case gremlinex::kGetVariableList:
+    case gremlinex::kGetVariableListBatch: {
+      std::vector<std::string> variables;
+      for (int i = 0; i != 1000; ++i) {
+        const char* name = get_name_of_named_variable(i);
+        if (!name) break;
+        variables.emplace_back(name);
+      }
+      std::sort(variables.begin(), variables.end());
+      if (packet.code == gremlinex::kGetVariableListBatch) {
+        SendVariableBatches(response, variables);
+        return;
       }
 
-      std::sort(lVarList.begin(), lVarList.end());
-
-      // send the variables back one at a time
-
-      // Send the response packet using the PublicDownlinkArea.
-      // start marker
-      std::strcpy(response->data, "#lvar_begin#");
-      SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0,
-                               sizeof(gremlinex::Packet), response);
-
-      // iterate
-      for (const auto& lVar : lVarList) {
-        std::strcpy(response->data, lVar.c_str());
-        SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0,
-                                 sizeof(gremlinex::Packet), response);
+      std::strcpy(response.data, "#lvar_begin#");
+      SendResponse(response);
+      for (const auto& variable : variables) {
+        std::strncpy(response.data, variable.c_str(), sizeof(response.data) - 1);
+        SendResponse(response);
       }
-
-      // finish marker
-      std::strcpy(response->data, "#lvar_end#");
-      SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0, sizeof(gremlinex::Packet), response);
-
+      // The common send below delivers the end marker once.
+      std::memset(response.data, 0, sizeof(response.data));
+      std::strcpy(response.data, "#lvar_end#");
+      break;
     }
 
     default:
       return;
   }
 
-  // Send the response packet using the PublicDownlinkArea.
-  SimConnect_SetClientData(simconnect, gremlinex::kPublicDownlinkArea, gremlinex::kPacketDefinition, 0, 0,
-                           sizeof(gremlinex::Packet), response);
+  SendResponse(response);
 }
 
 extern "C" MSFS_CALLBACK void module_init() {

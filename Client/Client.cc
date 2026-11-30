@@ -2,6 +2,10 @@
 
 #include "SimConnect.h"
 
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
 gremlinex::Client::Client(void* simconnect) {
   this->simconnect = simconnect;
 
@@ -17,58 +21,56 @@ gremlinex::Client::Client(void* simconnect) {
 }
 
 void gremlinex::Client::HandleReceivedClientDataEvent(void* event) {
-  // We're going to actually copy the packet. This allows us to return a pointer instead of copying it around.
-  // Of course, it is the user's responsibility to delete this when done.
-  auto e = static_cast<SIMCONNECT_RECV_CLIENT_DATA*>(event);
-  Packet* packet = new Packet(*(Packet*)&e->dwData);
+  const auto* data = static_cast<const SIMCONNECT_RECV_CLIENT_DATA*>(event);
+  constexpr auto headerSize = sizeof(SIMCONNECT_RECV_CLIENT_DATA) - sizeof(DWORD);
+  if (data->dwSize < headerSize + sizeof(Packet) || data->dwRequestID != kDownlinkRequest ||
+      data->dwDefineID != kPacketDefinition) return;
 
-  // If the packet id is not in requests, delete the packet.
-  if (requests.find(packet->id) == requests.end()) {
-    delete packet;
-    return;
-  }
-
-  // We'll fulfill the request promise with the incoming packet.
-  requests[packet->id]->set_value(packet);
+  Packet packet;
+  std::memcpy(&packet, &data->dwData, sizeof(packet));
+  std::lock_guard<std::mutex> lock(requestsMutex);
+  const auto request = requests.find(packet.id);
+  if (request == requests.end() || request->second.opcode != packet.code) return;
+  request->second.response.set_value(packet);
+  requests.erase(request);
 }
 
 gremlinex::Packet* gremlinex::Client::Request(char data[], int timeout) {
-  // Prepare the outgoing packet.
-  Packet* packet = new Packet(data);
+  const auto* end = std::find(data + 1, data + kPacketDataSize, '\0');
+  if (end == data + kPacketDataSize) return nullptr;
+  return Request(static_cast<unsigned char>(data[0]), std::string_view(data + 1, end - data - 1), timeout);
+}
 
-  // Create a promise for the response packet.
-  auto promise = new std::promise<Packet*>;
-  requests.insert(std::make_pair(packet->id, promise));
+gremlinex::Packet* gremlinex::Client::Request(std::int32_t opcode, std::string_view text, int timeout) {
+  if (text.size() >= kPacketDataSize || text.find('\0') != std::string_view::npos) return nullptr;
+  Packet packet(opcode, text);
+  PendingRequest request{opcode, {}};
+  auto future = request.response.get_future();
+  {
+    std::lock_guard<std::mutex> lock(requestsMutex);
+    requests.emplace(packet.id, std::move(request));
+  }
 
-  // Transmit the request packet.
-  SimConnect_SetClientData(simconnect, kPublicUplinkArea, kPacketDefinition, 0, 0, sizeof(Packet), packet);
-
-  auto future = promise->get_future();
-  auto status = future.wait_for(std::chrono::milliseconds(timeout));
-
-  if (status != std::future_status::ready) return nullptr;
-  return future.get();
+  const auto result = SimConnect_SetClientData(simconnect, kPublicUplinkArea, kPacketDefinition, 0, 0,
+                                                sizeof(Packet), &packet);
+  if (SUCCEEDED(result) && future.wait_for(std::chrono::milliseconds(timeout)) == std::future_status::ready) {
+    return new Packet(future.get());
+  }
+  std::lock_guard<std::mutex> lock(requestsMutex);
+  requests.erase(packet.id);
+  return nullptr;
 }
 
 void gremlinex::Client::ExecuteCalculatorCode(std::string code) {
-  char data[gremlinex::kPacketDataSize] = {};
-  data[0] = gremlinex::kExecuteCalculatorCode;
-  std::memcpy(data + 1, code.c_str(), sizeof(data) - 1);
-
-  auto response = this->Request(data);
-  delete response;
+  delete Request(kExecuteCalculatorCode, code);
 }
 
-double gremlinex::Client::GetNamedVariable(std::string variable_name) {
-  char data[gremlinex::kPacketDataSize] = {};
-  data[0] = gremlinex::kGetNamedVariable;
-  std::memcpy(data + 1, variable_name.c_str(), sizeof(data) - 1);
+double gremlinex::Client::GetNamedVariable(std::string variableName) {
+  const auto* response = Request(kGetNamedVariable, variableName);
+  if (!response) return std::numeric_limits<double>::quiet_NaN();
 
-  auto response = this->Request(data);
-  double variable_value;
-  // Get the actual value from the response packet.
-  std::memcpy(&variable_value, response->data, sizeof(double));
-
+  double value;
+  std::memcpy(&value, response->data, sizeof(value));
   delete response;
-  return variable_value;
+  return value;
 }

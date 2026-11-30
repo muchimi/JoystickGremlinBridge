@@ -8,5 +8,5 @@
 #define MODULE_WASM_MODNAME(mod)
 #endif
 
-const char kModuleVersion[] = "GremlinExModuleVersion=1.0.2";
+const char kModuleVersion[] = "GremlinExModuleVersion=1.0.4";
 const char* kSimconnectClientName = "GremlinEx";
